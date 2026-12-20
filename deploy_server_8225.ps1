@@ -47,6 +47,7 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 if ($SourceDir -and (Test-Path $SourceDir)) {
     Write-Host "[1/6] Copying source from '$SourceDir' to '$ProjectDir' ..."
     if (Test-Path $ProjectDir) { Remove-Item $ProjectDir -Recurse -Force }
+    New-Item -ItemType Directory -Path (Split-Path -Parent $ProjectDir) -Force | Out-Null
     Copy-Item $SourceDir -Destination $ProjectDir -Recurse -Force
 }
 else {
@@ -58,6 +59,7 @@ else {
     Expand-Archive -Path $tmpZip -DestinationPath $tmpExt -Force
     $inner = Get-ChildItem $tmpExt -Directory | Select-Object -First 1
     if (Test-Path $ProjectDir) { Remove-Item $ProjectDir -Recurse -Force }
+    New-Item -ItemType Directory -Path (Split-Path -Parent $ProjectDir) -Force | Out-Null
     Move-Item -Path $inner.FullName -Destination $ProjectDir
     Remove-Item $tmpZip -Force -ErrorAction SilentlyContinue
     Remove-Item $tmpExt -Recurse -Force -ErrorAction SilentlyContinue
@@ -129,7 +131,7 @@ $action    = New-ScheduledTaskAction -Execute "$env:ComSpec" -Argument "/c `"$sv
 $trigger   = New-ScheduledTaskTrigger -AtStartup
 $taskUser  = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
 $settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
-                -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Days 3650) `
+                -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) `
                 -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
 Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger `
     -Principal $taskUser -Settings $settings -Force | Out-Null
