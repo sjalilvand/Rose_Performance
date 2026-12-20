@@ -1,0 +1,24 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Runtime data (generated on first run, contains credentials)
+Rose.sqlite3
+Rose.sqlite3-journal
+Rose.sqlite3-wal
+Rose.sqlite3-shm
+accounts.txt
+*.log
+
+# Backup files (e.g. from CSP hotfix)
+*.bak
+
+# Node / Vite
+node_modules/
+frontend/dist/
+
+# OS / editor
+Thumbs.db
+.DS_Store
