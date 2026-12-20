@@ -1,30 +1,30 @@
 # ============================================================================
 #  Rose Performance Radar  -  One-shot deployment for Windows Server 2025
-#  FastAPI + React + SQLite  |  No Docker required  |  Port: 8225
+#  FastAPI + React + SQLite  |  No Docker required  |  Port: 8226
 #
 #  WHAT IT DOES:
 #    1. Gets the source code (local copy or downloads it from GitHub)
 #    2. Installs Python 3.12 silently if it is not present
 #    3. Creates the virtual environment and installs backend requirements
-#    4. Opens inbound firewall rule for TCP port 8225
+#    4. Opens inbound firewall rule for TCP port 8226
 #    5. Installs a Windows Scheduled Task (SYSTEM, at startup) + watchdog loop
 #       that keeps uvicorn running and auto-restarts it if it crashes
-#    6. Starts the service now and health-checks http://127.0.0.1:8225/api/health
+#    6. Starts the service now and health-checks http://127.0.0.1:8226/api/health
 #
 #  USAGE (PowerShell as Administrator on the server 130.185.73.157):
-#    powershell -ExecutionPolicy Bypass -File .\deploy_server_8225.ps1
+#    powershell -ExecutionPolicy Bypass -File .\deploy_server_8226.ps1
 #
 #  Optional parameters:
 #    -ProjectDir "D:\Projects\Rose_Performance"   target folder on the server
 #    -SourceDir  "D:\Rose_src"                    use a local copy of the source
 #                                                 instead of downloading from GitHub
-#    -Port       8225                             TCP port to serve on
+#    -Port       8226                             TCP port to serve on
 # ============================================================================
 
 param(
     [string]$ProjectDir = "D:\Projects\Rose_Performance",
     [string]$SourceDir  = "",
-    [int]$Port          = 8225,
+    [int]$Port          = 8226,
     [string]$RepoZip    = "https://github.com/sjalilvand/Rose_Performance/archive/refs/heads/main.zip"
 )
 
