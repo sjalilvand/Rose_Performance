@@ -3,8 +3,11 @@
 #  FastAPI + React + SQLite  |  No Docker required  |  Port: 8226
 #
 #  WHAT IT DOES:
-#    1. Gets the source code (local copy or downloads it from GitHub)
+#    1. Gets the source code: uses -SourceDir if given, otherwise downloads a ZIP
+#       trying 3 URLs in order (codeload.github.com -> raw.githubusercontent.com
+#       artifact -> github.com archive), so it survives partial GitHub blocking
 #    2. Installs Python 3.12 silently if it is not present
+#       (offline option: put the installer at C:\python-3.12.10-amd64.exe)
 #    3. Creates the virtual environment and installs backend requirements
 #    4. Opens inbound firewall rule for TCP port 8226
 #    5. Installs a Windows Scheduled Task (SYSTEM, at startup) + watchdog loop
@@ -15,17 +18,21 @@
 #    powershell -ExecutionPolicy Bypass -File .\deploy_server_8226.ps1
 #
 #  Optional parameters:
-#    -ProjectDir "D:\Projects\Rose_Performance"   target folder on the server
-#    -SourceDir  "D:\Rose_src"                    use a local copy of the source
-#                                                 instead of downloading from GitHub
-#    -Port       8226                             TCP port to serve on
+#    -ProjectDir  "D:\Projects\Rose_Performance"   target folder on the server
+#    -SourceDir   "C:\Rose_src\Rose_Performance"   use a local copy of the source
+#                                                  instead of downloading (offline mode)
+#    -Port        8226                             TCP port to serve on
 # ============================================================================
 
 param(
-    [string]$ProjectDir = "D:\Projects\Rose_Performance",
-    [string]$SourceDir  = "",
-    [int]$Port          = 8226,
-    [string]$RepoZip    = "https://github.com/sjalilvand/Rose_Performance/archive/refs/heads/main.zip"
+    [string]$ProjectDir  = "D:\Projects\Rose_Performance",
+    [string]$SourceDir   = "",
+    [int]$Port           = 8226,
+    [string[]]$RepoZipUrls = @(
+        "https://codeload.github.com/sjalilvand/Rose_Performance/zip/refs/heads/main",
+        "https://raw.githubusercontent.com/sjalilvand/Rose_Performance/main/Rose_Performance.zip",
+        "https://github.com/sjalilvand/Rose_Performance/archive/refs/heads/main.zip"
+    )
 )
 
 $ErrorActionPreference = "Stop"
@@ -44,18 +51,61 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 }
 
 # --- 1) Obtain the source code ----------------------------------------------
-if ($SourceDir -and (Test-Path $SourceDir)) {
-    Write-Host "[1/6] Copying source from '$SourceDir' to '$ProjectDir' ..."
-    if (Test-Path $ProjectDir) { Remove-Item $ProjectDir -Recurse -Force }
-    New-Item -ItemType Directory -Path (Split-Path -Parent $ProjectDir) -Force | Out-Null
-    Copy-Item $SourceDir -Destination $ProjectDir -Recurse -Force
+if ($SourceDir) {
+    if (-not (Test-Path $SourceDir)) {
+        Write-Host ""
+        Write-Host "ERROR: -SourceDir '$SourceDir' does not exist on this server." -ForegroundColor Red
+        Write-Host "       Extract Rose_Performance.zip there first (it must contain backend\, static\, ...)." -ForegroundColor Red
+        Write-Host "       Then re-run this script with the same -SourceDir." -ForegroundColor Red
+        exit 1
+    }
+    $srcResolved = (Resolve-Path $SourceDir).Path.TrimEnd('\')
+    if ($srcResolved -eq $ProjectDir.TrimEnd('\')) {
+        Write-Host "[1/6] Using source in place at '$ProjectDir' ..." -ForegroundColor Green
+    }
+    else {
+        Write-Host "[1/6] Copying source from '$SourceDir' to '$ProjectDir' ..."
+        if (Test-Path $ProjectDir) { Remove-Item $ProjectDir -Recurse -Force }
+        New-Item -ItemType Directory -Path (Split-Path -Parent $ProjectDir) -Force | Out-Null
+        Copy-Item $SourceDir -Destination $ProjectDir -Recurse -Force
+    }
 }
 else {
-    Write-Host "[1/6] Downloading source from GitHub ..."
+    Write-Host "[1/6] Downloading source (trying multiple URLs) ..."
     $tmpZip = Join-Path $env:TEMP "Rose_Performance_repo.zip"
     $tmpExt = Join-Path $env:TEMP "Rose_Performance_repo_ext"
     if (Test-Path $tmpExt) { Remove-Item $tmpExt -Recurse -Force }
-    Invoke-WebRequest -Uri $RepoZip -OutFile $tmpZip -UseBasicParsing
+    $downloaded = $false
+    $lastErr    = ""
+    foreach ($u in $RepoZipUrls) {
+        Write-Host "      Trying: $u"
+        try {
+            Invoke-WebRequest -Uri $u -OutFile $tmpZip -UseBasicParsing -TimeoutSec 120
+            if ((Get-Item $tmpZip).Length -gt 100000) {
+                Write-Host "      OK ($('{0:N0}' -f (Get-Item $tmpZip).Length) bytes)"
+                $downloaded = $true
+                break
+            }
+            Write-Host "      Downloaded file is too small - probably an error page. Skipping." -ForegroundColor Yellow
+        }
+        catch {
+            $lastErr = $_.Exception.Message
+            Write-Host "      Failed: $lastErr" -ForegroundColor Yellow
+        }
+    }
+    if (-not $downloaded) {
+        Write-Host ""
+        Write-Host "ERROR: Could not download the source from any URL (last error: $lastErr)" -ForegroundColor Red
+        Write-Host "       This server cannot reach github.com. Do the following instead:" -ForegroundColor Red
+        Write-Host ""
+        Write-Host "  OFFLINE PATH:" -ForegroundColor Yellow
+        Write-Host "   1) On your own PC, download Rose_Performance.zip from:" -ForegroundColor Yellow
+        Write-Host "      https://raw.githubusercontent.com/sjalilvand/Rose_Performance/main/Rose_Performance.zip" -ForegroundColor Yellow
+        Write-Host "   2) Copy it to the server (RDP copy/paste) and extract to C:\Rose_src" -ForegroundColor Yellow
+        Write-Host "   3) Re-run this script:" -ForegroundColor Yellow
+        Write-Host "      powershell -ExecutionPolicy Bypass -File C:\deploy_server_8226.ps1 -SourceDir C:\Rose_src\Rose_Performance" -ForegroundColor Yellow
+        exit 1
+    }
     Expand-Archive -Path $tmpZip -DestinationPath $tmpExt -Force
     $inner = Get-ChildItem $tmpExt -Directory | Select-Object -First 1
     if (Test-Path $ProjectDir) { Remove-Item $ProjectDir -Recurse -Force }
@@ -63,6 +113,11 @@ else {
     Move-Item -Path $inner.FullName -Destination $ProjectDir
     Remove-Item $tmpZip -Force -ErrorAction SilentlyContinue
     Remove-Item $tmpExt -Recurse -Force -ErrorAction SilentlyContinue
+}
+if (-not (Test-Path (Join-Path $ProjectDir "backend\main.py"))) {
+    Write-Host ""
+    Write-Host "ERROR: '$ProjectDir\backend\main.py' was not found - the source folder looks wrong." -ForegroundColor Red
+    exit 1
 }
 Write-Host "      Source ready at: $ProjectDir" -ForegroundColor Green
 
@@ -80,7 +135,31 @@ if (-not $PyExe) {
     Write-Host "      Python not found -> installing Python 3.12.10 silently ..."
     $pySetup = Join-Path $env:TEMP "python-3.12.10-amd64.exe"
     $pyUrl   = "https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe"
-    Invoke-WebRequest -Uri $pyUrl -OutFile $pySetup -UseBasicParsing
+    $pyReady = $false
+    if (Test-Path $pySetup) {
+        Write-Host "      Using installer already present in TEMP."
+        $pyReady = $true
+    }
+    else {
+        try {
+            Invoke-WebRequest -Uri $pyUrl -OutFile $pySetup -UseBasicParsing -TimeoutSec 300
+            $pyReady = $true
+        }
+        catch {
+            Write-Host "      Download failed: $($_.Exception.Message)" -ForegroundColor Yellow
+        }
+    }
+    if (-not $pyReady) {
+        $manual = "C:\python-3.12.10-amd64.exe"
+        if (Test-Path $manual) { $pySetup = $manual; $pyReady = $true }
+    }
+    if (-not $pyReady) {
+        Write-Host ""
+        Write-Host "ERROR: Could not download the Python installer (python.org unreachable)." -ForegroundColor Red
+        Write-Host "       Download python-3.12.10-amd64.exe on your PC, copy it to the" -ForegroundColor Red
+        Write-Host "       server as C:\python-3.12.10-amd64.exe, then re-run this script." -ForegroundColor Red
+        exit 1
+    }
     Start-Process -FilePath $pySetup -ArgumentList "/quiet", "InstallAllUsers=1", "PrependPath=1", "TargetDir=C:\Python312", "Include_launcher=1" -Wait
     $PyExe = "C:\Python312\python.exe"
     if (-not (Test-Path $PyExe)) {
@@ -98,6 +177,16 @@ if (-not (Test-Path $VenvPy)) {
 }
 & $VenvPy -m pip install --upgrade pip --quiet
 & $VenvPy -m pip install -r (Join-Path $ProjectDir "backend\requirements.txt") --quiet
+if ($LASTEXITCODE -ne 0) {
+    Write-Host ""
+    Write-Host "ERROR: pip could not install the packages (server may not reach pypi.org)." -ForegroundColor Red
+    Write-Host "       Offline mode: on a PC with internet run:" -ForegroundColor Red
+    Write-Host "         pip download -d wheels fastapi 'uvicorn[standard]' python-multipart pydantic" -ForegroundColor Red
+    Write-Host "       Copy the 'wheels' folder to $ProjectDir on the server, then run:" -ForegroundColor Red
+    Write-Host "         & '$VenvPy' -m pip install --no-index --find-links '$ProjectDir\wheels' -r '$ProjectDir\backend\requirements.txt'" -ForegroundColor Red
+    Write-Host "       Then re-run this script to finish the remaining steps." -ForegroundColor Red
+    exit 1
+}
 Write-Host "      Dependencies installed." -ForegroundColor Green
 
 # --- 4) Firewall rule for the port ------------------------------------------

@@ -18,12 +18,25 @@
 powershell -ExecutionPolicy Bypass -File .\deploy_server_8226.ps1
 ```
 این اسکریپت به‌صورت خودکار:
-1. سورس را از GitHub دانلود می‌کند (یا با پارامتر `-SourceDir` از یک کپی محلی)
-2. در صورت نبودِ Python، نسخه 3.12 را بی‌صدا نصب می‌کند
+1. سورس را دانلود می‌کند — به‌ترتیب از ۳ آدرس تلاش می‌کند: `codeload.github.com`، فایل `Rose_Performance.zip` داخل همین مخزن (از طریق `raw.githubusercontent.com`) و `github.com`؛ در صورت ناموفق بودن هر سه، پیام خطای راهنما نشان می‌دهد (یا با پارامتر `-SourceDir` از یک کپی محلی)
+2. در صورت نبودِ Python، نسخه 3.12 را بی‌صدا نصب می‌کند (مسیر آفلاین: فایل نصب را در `C:\python-3.12.10-amd64.exe` قرار دهید)
 3. محیط مجازی و پیش‌نیازها را می‌سازد
 4. پورت TCP 8226 را در فایروال باز می‌کند
 5. برنامه را به‌صورت **Scheduled Task ویندوز** (حساب SYSTEM، اجرای خودکار پس از ری‌استارت سرور) با حلقه Watchdog ثبت می‌کند که در صورت کرش، uvicorn را دوباره اجرا می‌کند
 6. سرویس را اجرا و `/api/health` را تست می‌کند
+
+## استقرار آفلاین (وقتی سرور به github.com دسترسی ندارد)
+فایل `Rose_Performance.zip` در ریشه همین مخزن قرار دارد و از مسیر زیر قابل دانلود است:
+```
+https://raw.githubusercontent.com/sjalilvand/Rose_Performance/main/Rose_Performance.zip
+```
+مراحل:
+1. روی یک کامپیوتر متصل به اینترنت فایل بالا را دانلود کنید
+2. از طریق RDP آن را به سرور منتقل و در `C:\Rose_src` استخراج کنید
+3. روی سرور اجرا کنید:
+```powershell
+powershell -ExecutionPolicy Bypass -File C:\deploy_server_8226.ps1 -SourceDir C:\Rose_src\Rose_Performance
+```
 
 پس از استقرار:
 - ورود: `http://130.185.73.157:8226`
