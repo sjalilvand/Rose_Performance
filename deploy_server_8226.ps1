@@ -136,7 +136,9 @@ else {
     Expand-Archive -Path $tmpZip -DestinationPath $tmpExt -Force
     $inner = Get-ChildItem $tmpExt -Directory | Select-Object -First 1
     if (Test-Path $ProjectDir) { Remove-Item $ProjectDir -Recurse -Force }
-    New-Item -ItemType Directory -Path (Split-Path -Parent $ProjectDir) -Force | Out-Null
+    # NOTE: no New-Item here - the parent of $ProjectDir is guaranteed to exist
+    # (step 0.5 created $ProjectDir itself), and New-Item on a drive root (e.g. "C:\")
+    # throws "The path is not of a legal form".
     Move-Item -Path $inner.FullName -Destination $ProjectDir
     Remove-Item $tmpZip -Force -ErrorAction SilentlyContinue
     Remove-Item $tmpExt -Recurse -Force -ErrorAction SilentlyContinue
