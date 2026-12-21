@@ -42,7 +42,7 @@ powershell -ExecutionPolicy Bypass -File C:\deploy_server_8226.ps1 -SourceDir C:
 - ورود: `http://130.185.73.157:8226`
 - اپ اصلی: `http://130.185.73.157:8226/app`
 - سلامت سرویس: `http://130.185.73.157:8226/api/health`
-- لاگ: `D:\Projects\Rose_Performance\rose_service.log`
+- لاگ: `C:\Rose_Performance\rose_service.log`
 
 ## مسیرهای API
 - `POST /api/login` — ورود و ایجاد نشست

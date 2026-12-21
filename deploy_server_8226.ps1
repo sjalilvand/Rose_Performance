@@ -18,14 +18,16 @@
 #    powershell -ExecutionPolicy Bypass -File .\deploy_server_8226.ps1
 #
 #  Optional parameters:
-#    -ProjectDir  "D:\Projects\Rose_Performance"   target folder on the server
+#    -ProjectDir  "C:\Rose_Performance"            target folder on the server
+#                                                  (if it cannot be created, the script
+#                                                  auto-picks a writable location)
 #    -SourceDir   "C:\Rose_src\Rose_Performance"   use a local copy of the source
 #                                                  instead of downloading (offline mode)
 #    -Port        8226                             TCP port to serve on
 # ============================================================================
 
 param(
-    [string]$ProjectDir  = "D:\Projects\Rose_Performance",
+    [string]$ProjectDir  = "C:\Rose_Performance",
     [string]$SourceDir   = "",
     [int]$Port           = 8226,
     [string[]]$RepoZipUrls = @(
@@ -50,6 +52,32 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
     exit 1
 }
 
+# --- 0.5) Resolve a writable project directory -------------------------------
+# Some servers deny creating folders at drive roots (or D: is a CD-ROM / protected
+# data disk) - so try candidates and use the first one that works.
+$candidates = @($ProjectDir, "C:\Rose_Performance", (Join-Path $env:ProgramData "Rose_Performance"))
+$ProjectDir = $null
+foreach ($c in $candidates) {
+    if (-not $c) { continue }
+    try {
+        $parent = Split-Path -Parent $c.TrimEnd('\')
+        if (-not (Test-Path $parent)) { New-Item -ItemType Directory -Path $parent -Force -ErrorAction Stop | Out-Null }
+        if (-not (Test-Path $c))      { New-Item -ItemType Directory -Path $c -Force -ErrorAction Stop | Out-Null }
+        $ProjectDir = $c
+        break
+    }
+    catch {
+        Write-Host "      Location not usable: '$c' ($($_.Exception.Message))" -ForegroundColor Yellow
+    }
+}
+if (-not $ProjectDir) {
+    Write-Host ""
+    Write-Host "ERROR: Could not find a writable folder for the project." -ForegroundColor Red
+    Write-Host "       Create a folder manually and re-run with:  -ProjectDir '<full path>'" -ForegroundColor Red
+    exit 1
+}
+Write-Host "      Project folder: $ProjectDir" -ForegroundColor Green
+
 # --- 1) Obtain the source code ----------------------------------------------
 if ($SourceDir) {
     if (-not (Test-Path $SourceDir)) {
@@ -66,7 +94,6 @@ if ($SourceDir) {
     else {
         Write-Host "[1/6] Copying source from '$SourceDir' to '$ProjectDir' ..."
         if (Test-Path $ProjectDir) { Remove-Item $ProjectDir -Recurse -Force }
-        New-Item -ItemType Directory -Path (Split-Path -Parent $ProjectDir) -Force | Out-Null
         Copy-Item $SourceDir -Destination $ProjectDir -Recurse -Force
     }
 }
